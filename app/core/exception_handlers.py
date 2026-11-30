@@ -86,7 +86,18 @@ async def url_expired_handler(_: Request, exc: Exception) -> JSONResponse:
     )
 
 
-async def invalid_credentials_handler(_: Request, exc: Exception) -> JSONResponse:
+async def invalid_credentials_handler(request: Request, exc: Exception) -> JSONResponse:
+    logger.warning(
+        "Authentication failed",
+        extra={
+            "event": "authentication_failed",
+            "method": request.method,
+            "path": request.url.path,
+            "client_ip": request.client.host if request.client else "unknown",
+            "status_code": status.HTTP_401_UNAUTHORIZED,
+        },
+    )
+
     return JSONResponse(
         status_code=status.HTTP_401_UNAUTHORIZED,
         content={"success": False, "code": "UNAUTHORIZED", "message": str(exc)},
@@ -94,7 +105,18 @@ async def invalid_credentials_handler(_: Request, exc: Exception) -> JSONRespons
     )
 
 
-async def invalid_token_handler(_: Request, exc: Exception) -> JSONResponse:
+async def invalid_token_handler(request: Request, exc: Exception) -> JSONResponse:
+    logger.warning(
+        "Invalid authentication token",
+        extra={
+            "event": "invalid_token",
+            "method": request.method,
+            "path": request.url.path,
+            "client_ip": request.client.host if request.client else "unknown",
+            "status_code": status.HTTP_401_UNAUTHORIZED,
+        },
+    )
+
     return JSONResponse(
         status_code=status.HTTP_401_UNAUTHORIZED,
         content={"success": False, "code": "UNAUTHORIZED", "message": str(exc)},
@@ -102,14 +124,38 @@ async def invalid_token_handler(_: Request, exc: Exception) -> JSONResponse:
     )
 
 
-async def insufficient_permissions_handler(_: Request, exc: Exception) -> JSONResponse:
+async def insufficient_permissions_handler(
+    request: Request, exc: Exception
+) -> JSONResponse:
+    logger.warning(
+        "Insufficient permissions",
+        extra={
+            "event": "insufficient_permissions",
+            "method": request.method,
+            "path": request.url.path,
+            "client_ip": request.client.host if request.client else "unknown",
+            "status_code": status.HTTP_403_FORBIDDEN,
+        },
+    )
+
     return JSONResponse(
         status_code=status.HTTP_403_FORBIDDEN,
         content={"success": False, "code": "FORBIDDEN", "message": str(exc)},
     )
 
 
-async def invalid_redirect_handler(_: Request, exc: Exception) -> JSONResponse:
+async def invalid_redirect_handler(request: Request, exc: Exception) -> JSONResponse:
+    logger.warning(
+        "Invalid redirect attempt",
+        extra={
+            "event": "invalid_redirect",
+            "method": request.method,
+            "path": request.url.path,
+            "client_ip": request.client.host if request.client else "unknown",
+            "status_code": status.HTTP_403_FORBIDDEN,
+        },
+    )
+
     return JSONResponse(
         status_code=status.HTTP_403_FORBIDDEN,
         content={"success": False, "code": "FORBIDDEN", "message": str(exc)},
