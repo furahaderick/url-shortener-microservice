@@ -176,7 +176,16 @@ class ShortUrlService:
             # Commit
             await self.uow.commit()
 
-            return updated_url
+        # Invalidate cache after successful commit
+        try:
+            await self.cache.delete(f"url:{short_code}")
+        except RedisError:
+            logger.warning(
+                "Failed to invalidate cache for short URL: %s",
+                short_code,
+            )
+
+        return updated_url
 
     async def deactivate_url(self, short_code: str, user_id: UUID):
         async with self.uow:
