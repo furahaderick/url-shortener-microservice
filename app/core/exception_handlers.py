@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 
@@ -14,6 +16,32 @@ from app.core.exceptions import (
     UserAlreadyExistsException,
     UserNotFoundException,
 )
+
+logger = logging.getLogger(__name__)
+
+
+async def internal_server_error_handler(
+    request: Request, exc: Exception
+) -> JSONResponse:
+    logger.exception(
+        "Unhandled application exception",
+        extra={
+            "event": "unhandled_exception",
+            "method": request.method,
+            "path": request.url.path,
+            "status_code": status.HTTP_500_INTERNAL_SERVER_ERROR,
+            "exception_type": type(exc).__name__,
+        },
+    )
+
+    return JSONResponse(
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        content={
+            "success": False,
+            "code": "INTERNAL_SERVER_ERROR",
+            "message": "An unexpected error occurred.",
+        },
+    )
 
 
 async def invalid_url_handler(_: Request, exc: Exception) -> JSONResponse:
@@ -109,3 +137,4 @@ def register_error_handlers(app: FastAPI) -> None:
     )
     app.add_exception_handler(InvalidRedirectException, invalid_redirect_handler)
     app.add_exception_handler(AliasAlreadyExistsException, alias_already_exists_handler)
+    app.add_exception_handler(Exception, internal_server_error_handler)
