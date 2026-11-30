@@ -24,37 +24,20 @@ class LoggingMiddleware(BaseHTTPMiddleware):
             },
         )
 
-        try:
-            response = await call_next(request)
+        response = await call_next(request)
 
-            processing_time = (time.perf_counter() - start_time) * 1000
+        processing_time = (time.perf_counter() - start_time) * 1000
 
-            logger.info(
-                "Request completed",
-                extra={
-                    "event": "request_completed",
-                    "method": request.method,
-                    "path": request.url.path,
-                    "status_code": response.status_code,
-                    "processing_time_ms": round(processing_time, 2),
-                    "client_host": client_host,
-                },
-            )
+        logger.info(
+            "Request completed",
+            extra={
+                "event": "request_completed",
+                "method": request.method,
+                "path": request.url.path,
+                "status_code": response.status_code,
+                "processing_time_ms": round(processing_time, 2),
+                "client_host": client_host,
+            },
+        )
 
-            return response
-
-        except Exception:
-            processing_time = (time.perf_counter() - start_time) * 1000
-
-            logger.exception(
-                "Request failed",
-                extra={
-                    "event": "request_failed",
-                    "method": request.method,
-                    "path": request.url.path,
-                    "processing_time_ms": round(processing_time, 2),
-                    "client_host": client_host,
-                },
-            )
-
-            raise
+        return response
