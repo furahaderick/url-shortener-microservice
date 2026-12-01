@@ -105,3 +105,7 @@ pnpm-debug.log*
 ehthumbs.db
 Thumbs.db
 desktop.ini
+
+# Celery
+celerybeat-schedule*
+celerybeat.pid
