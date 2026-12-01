@@ -12,6 +12,10 @@ class Settings(BaseSettings):
     REDIS_PORT: int = 6379
     REDIS_DB: int = 0
 
+    # Celery Vars - Celery used existing redis
+    CELERY_BROKER_DB: int = 1
+    CELERY_RESULT_BACKEND_DB: int = 2
+
     # POSTGRES Vars
     PG_HOST: str
     PG_USER: str
