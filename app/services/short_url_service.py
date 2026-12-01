@@ -2,8 +2,9 @@ import logging
 from datetime import UTC, datetime
 from uuid import UUID
 
+from celery.exceptions import CeleryError, OperationalError
+from kombu.exceptions import EncodeError
 from redis.exceptions import RedisError
-from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError
 
 from app.core.exceptions import (
@@ -16,11 +17,11 @@ from app.core.exceptions import (
 from app.core.tier_entitlements import TierEntitlements
 from app.core.uow import SqlAlchemyUnitOfWork
 from app.core.utils import generate_unique_code
-from app.models.click import Click
 from app.models.short_url import ShortUrl
 from app.models.user import User
 from app.schemas.short_url import ShortUrlCreate, ShortUrlUpdate
 from app.services.cache_service import CacheService
+from app.tasks.click_analytics import register_click_task
 
 logger = logging.getLogger(__name__)
 
@@ -223,22 +224,19 @@ class ShortUrlService:
     ):
         cache_key = f"url:{short_code}"
         cached_url = None
+        clicked_at_iso = datetime.now(UTC).isoformat()
 
         # 1. Try Redis first
         try:
             cached_url = await self.cache.get(cache_key)
-
         except (RedisError, ValueError):
-            logger.warning(
-                "Redis lookup failed for %s",
-                short_code,
-            )
+            logger.warning("Redis lookup failed for %s", short_code)
 
         cache_data = None
 
-        async with self.uow:
-            # 2. Cache miss: retrieve metadata from PostgreSQL
-            if cached_url is None:
+        # 2. Cache miss: retrieve metadata from PostgreSQL
+        if cached_url is None:
+            async with self.uow:
                 existing_url = await self.uow.urls.get_url_by_short_code(short_code)
 
                 if existing_url is None:
@@ -250,72 +248,61 @@ class ShortUrlService:
                 expires_at = existing_url.expires_at
 
                 cache_data = {
-                    "id": url_id,
+                    "id": str(url_id),
                     "original_url": original_url,
                     "is_active": is_active,
-                    "expires_at": (expires_at.isoformat() if expires_at else None),
+                    "expires_at": expires_at.isoformat() if expires_at else None,
                 }
 
-            # 3. Cache hit: retrieve cached metadata
-            else:
-                url_id = cached_url["id"]
-                original_url = cached_url["original_url"]
-                is_active = cached_url["is_active"]
-
-                expires_at = (
-                    datetime.fromisoformat(cached_url["expires_at"])
-                    if cached_url["expires_at"]
-                    else None
-                )
-
-            # 4. Validate URL
-            if not is_active:
-                raise UrlInactiveException()
-
-            if expires_at is not None and expires_at <= datetime.now(UTC):
-                raise UrlExpiredException()
-
-            # 5. Record click
-            click = Click(
-                short_url_id=url_id,
-                ip_address=ip_address,
-                user_agent=user_agent,
-                referrer=referrer,
-                city=city,
-                country=country,
+        # 3. Cache hit: retrieve cached metadata
+        else:
+            url_id = cached_url["id"]
+            original_url = cached_url["original_url"]
+            is_active = cached_url["is_active"]
+            expires_at = (
+                datetime.fromisoformat(cached_url["expires_at"])
+                if cached_url["expires_at"]
+                else None
             )
 
-            await self.uow.clicks.add_click(click)
+        # 4. Validate URL before caching/tracking
+        if not is_active:
+            raise UrlInactiveException()
 
-            # 6. Increment click count atomically & Commit
-            await self.uow.session.execute(
-                update(ShortUrl)
-                .where(ShortUrl.id == url_id)
-                .values(click_count=ShortUrl.click_count + 1)
-            )
+        if expires_at is not None and expires_at <= datetime.now(UTC):
+            raise UrlExpiredException()
 
-            await self.uow.commit()
-
-        # 7. Populate Redis after successful database transaction
+        # 5. Populate Redis after successful resolution on a cache miss
         if cache_data is not None:
             ttl = 3600
-
             if expires_at is not None:
                 remaining = int((expires_at - datetime.now(UTC)).total_seconds())
                 ttl = min(ttl, remaining)
 
             if ttl > 0:
                 try:
-                    await self.cache.set(
-                        cache_key,
-                        cache_data,
-                        ttl=ttl,
-                    )
-
+                    await self.cache.set(cache_key, cache_data, ttl=ttl)
                 except (RedisError, TypeError):
-                    logger.warning(
-                        "Redis write failed for %s",
-                        short_code,
-                    )
+                    logger.warning("Redis write failed for %s", short_code)
+
+        # 6. Enqueue click registering task (write-behind)
+        try:
+            register_click_task.delay(
+                short_url_id=str(url_id),
+                ip_address=ip_address,
+                user_agent=user_agent,
+                referrer=referrer,
+                city=city,
+                country=country,
+                clicked_at_iso=clicked_at_iso,
+            )
+        except (
+            OperationalError,
+            EncodeError,
+            TimeoutError,
+            ConnectionError,
+            CeleryError,
+        ):
+            logger.exception("Failed to enqueue click task for short_url_id=%s", url_id)
 
         return original_url
