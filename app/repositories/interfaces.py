@@ -1,5 +1,6 @@
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
+from datetime import datetime
 from uuid import UUID
 
 from app.models.click import Click
@@ -55,6 +56,22 @@ class ShortUrlRepository(ABC):
     @abstractmethod
     async def get_url_by_alias(self, custom_alias: str) -> ShortUrl | None:
         """Returns a url queried by its custom alias"""
+
+    @abstractmethod
+    async def get_url_by_id(self, url_id: UUID) -> ShortUrl | None:
+        """Returns a url queried by its id"""
+
+    @abstractmethod
+    async def increment_click_count(self, url_id: UUID, amount: int = 1) -> None:
+        """Increments the click count property by amount times"""
+
+    @abstractmethod
+    async def archive_expired_urls(self, as_of: datetime | None = None) -> list[str]:
+        """
+        Archives urls with an expiry date,
+        and which has bypassed as_of,
+        and returns a list containing their short codes
+        """
 
 
 class UserRepository(ABC):

@@ -2,7 +2,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
@@ -115,3 +115,32 @@ class SqlAlchemyShortUrlRepo(ShortUrlRepository):
         )
         result = await self.session.execute(stmt)
         return result.scalar_one_or_none()
+
+    async def get_url_by_id(self, url_id: UUID) -> ShortUrl | None:
+        stmt = select(ShortUrl).where(ShortUrl.id == url_id)
+        result = await self.session.execute(stmt)
+        return result.scalar_one_or_none()
+
+    async def increment_click_count(self, url_id: UUID, amount: int = 1) -> None:
+        stmt = (
+            update(ShortUrl)
+            .where(ShortUrl.id == url_id)
+            .values(click_count=ShortUrl.click_count + amount)
+        )
+        await self.session.execute(stmt)
+
+    async def archive_expired_urls(self, as_of: datetime | None = None) -> list[str]:
+        cutoff = as_of or datetime.now(UTC)
+
+        stmt = (
+            update(ShortUrl)
+            .where(
+                ShortUrl.is_active.is_(True),
+                ShortUrl.expires_at.is_not(None),
+                ShortUrl.expires_at <= cutoff,
+            )
+            .values(is_active=False)
+            .returning(ShortUrl.short_code)
+        )
+        result = await self.session.execute(stmt)
+        return list(result.scalars().all())
