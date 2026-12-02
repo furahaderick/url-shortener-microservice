@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import BigInteger, DateTime, ForeignKey, String, func
+from sqlalchemy import BigInteger, DateTime, ForeignKey, String, Uuid, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -11,6 +11,7 @@ class Click(Base):
     __tablename__ = "clicks"
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    click_id: Mapped[uuid.UUID] = mapped_column(Uuid, unique=True, nullable=False)
 
     clicked_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
