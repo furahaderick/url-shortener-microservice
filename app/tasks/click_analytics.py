@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 
 def _sanitize_user_agent(user_agent: str | None) -> str:
     if not user_agent:
-        return "uknown"
+        return "unknown"
     return user_agent[:100]
 
 
