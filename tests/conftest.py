@@ -15,6 +15,7 @@ from testcontainers.community.redis import RedisContainer
 from app.core.database import Base
 from app.core.dependencies import get_db, get_redis_client
 from app.main import app
+from app.models.user import User
 
 
 # Start Docker containers
@@ -140,3 +141,15 @@ async def client(engine, clean_database, redis_client):
         yield test_client
 
     app.dependency_overrides.clear()
+
+
+@pytest_asyncio.fixture
+async def test_user(db_session):
+    user = User(
+        email="test@example.com",
+        password_hash="StrongP@ssworld!",
+    )
+    db_session.add(user)
+    await db_session.commit()
+    await db_session.refresh(user)
+    return user
