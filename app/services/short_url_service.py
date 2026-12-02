@@ -2,6 +2,7 @@ import logging
 from datetime import UTC, datetime
 from uuid import UUID
 
+import uuid6
 from celery.exceptions import CeleryError, OperationalError
 from kombu.exceptions import EncodeError
 from redis.exceptions import RedisError
@@ -286,8 +287,10 @@ class ShortUrlService:
                     logger.warning("Redis write failed for %s", short_code)
 
         # 6. Enqueue click registering task (write-behind)
+        click_id = str(uuid6.uuid7())
         try:
             register_click_task.delay(
+                click_id=click_id,
                 short_url_id=str(url_id),
                 ip_address=ip_address,
                 user_agent=user_agent,
@@ -303,6 +306,8 @@ class ShortUrlService:
             ConnectionError,
             CeleryError,
         ):
-            logger.exception("Failed to enqueue click task for short_url_id=%s", url_id)
+            logger.exception(
+                "Failed to enqueue click_id=%s for short_url_id=%s", click_id, url_id
+            )
 
         return original_url

@@ -10,7 +10,6 @@ from sqlalchemy.pool import NullPool
 from app.core.celery_app import celery_app
 from app.core.database import database_url_obj
 from app.core.uow import SqlAlchemyUnitOfWork
-from app.models import Click
 
 logger = logging.getLogger(__name__)
 
@@ -22,6 +21,7 @@ def _sanitize_user_agent(user_agent: str | None) -> str:
 
 
 async def _persist_click(
+    click_id: uuid.UUID,
     short_url_id: uuid.UUID,
     ip_address: str | None,
     user_agent: str,
@@ -43,22 +43,34 @@ async def _persist_click(
             short_url = await uow.urls.get_url_by_id(short_url_id)
             if short_url is None:
                 logger.warning(
-                    "Skipping click for missing short_url_id=%s", short_url_id
+                    "Skipping click_id=%s for missing short_url_id=%s",
+                    click_id,
+                    short_url_id,
                 )
                 return
 
-            click = Click(
-                short_url_id=short_url_id,
-                ip_address=ip_address[:45] if ip_address else None,
-                user_agent=user_agent,
-                referrer=referrer[:2048] if referrer else None,
-                city=city[:50] if city else None,
-                country=country[:50] if country else None,
-                clicked_at=clicked_at,
-            )
+            click_data = {
+                "click_id": click_id,
+                "short_url_id": short_url_id,
+                "ip_address": ip_address[:45] if ip_address else None,
+                "user_agent": user_agent,
+                "referrer": referrer[:2048] if referrer else None,
+                "city": city[:50] if city else None,
+                "country": country[:50] if country else None,
+                "clicked_at": clicked_at,
+            }
 
-            await uow.clicks.add_click(click)
-            await uow.urls.increment_click_count(short_url_id)
+            is_new_click = await uow.clicks.add_click_if_new(click_data)
+
+            # Only increment if a new row is inserted
+            if is_new_click:
+                await uow.urls.increment_click_count(short_url_id)
+            else:
+                logger.info(
+                    "Duplicate click_id=%s ignored for short_url_id=%s",
+                    click_id,
+                    short_url_id,
+                )
             await uow.commit()
     finally:
         await task_engine.dispose()
@@ -75,6 +87,7 @@ async def _persist_click(
 )
 def register_click_task(
     _,
+    click_id: str,
     short_url_id: str,
     ip_address: str | None = None,
     user_agent: str | None = None,
@@ -83,6 +96,7 @@ def register_click_task(
     country: str | None = None,
     clicked_at_iso: str | None = None,
 ) -> None:
+    parsed_click_id = uuid.UUID(click_id)
     parsed_id = uuid.UUID(short_url_id)
     sanitized_ua = _sanitize_user_agent(user_agent)
     clicked_at = (
@@ -92,6 +106,7 @@ def register_click_task(
     try:
         asyncio.run(
             _persist_click(
+                click_id=parsed_click_id,
                 short_url_id=parsed_id,
                 ip_address=ip_address,
                 user_agent=sanitized_ua,
@@ -102,5 +117,9 @@ def register_click_task(
             )
         )
     except Exception:
-        logger.exception("Failed to record click for short_url_id=%s", short_url_id)
+        logger.exception(
+            "Failed to record click_id=%s for short_url_id=%s",
+            click_id,
+            short_url_id,
+        )
         raise
