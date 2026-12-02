@@ -97,6 +97,10 @@ class ClickRepository(ABC):
         """Returns a newly created click"""
 
     @abstractmethod
+    async def add_click_if_new(self, click_data: dict) -> bool:
+        """Inserts row and returns True only if click_id did not already exist"""
+
+    @abstractmethod
     async def get_url_click_analytics(self, url_id: UUID):
         """
         Returns click analytics

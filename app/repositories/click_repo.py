@@ -1,6 +1,7 @@
 from uuid import UUID
 
 from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.click import Click
@@ -13,6 +14,16 @@ class SqlAlchemyClickRepo(ClickRepository):
 
     async def add_click(self, click: Click) -> None:
         self.session.add(click)
+
+    async def add_click_if_new(self, click_data: dict) -> bool:
+        stmt = (
+            insert(Click)
+            .values(**click_data)
+            .on_conflict_do_nothing(index_elements=["click_id"])
+            .returning(Click.id)
+        )
+        result = await self.session.execute(stmt)
+        return result.scalar_one_or_none() is not None
 
     async def get_url_click_analytics(self, url_id: UUID):
         total_clicks = await self.session.scalar(
