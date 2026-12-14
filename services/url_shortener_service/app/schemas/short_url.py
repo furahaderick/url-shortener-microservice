@@ -9,9 +9,6 @@ from app.schemas.user import UserResponse
 class ShortUrlCreate(BaseModel):
     original_url: HttpUrl
     custom_alias: str | None = None
-    title: str | None = None
-    description: str | None = None
-    favicon: str | None = None
 
 
 class ShortUrlUpdate(BaseModel):
