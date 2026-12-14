@@ -7,6 +7,7 @@ from jwt import PyJWTError
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.clients.preview_client import PreviewClient
 from app.core.database import AsyncSessionLocal
 from app.core.exceptions import InsufficientPermissionsException, InvalidTokenException
 from app.core.security import TokenType, decode_token
@@ -104,13 +105,20 @@ def get_user_service(
 
 UserServiceDep = Annotated[UserService, Depends(get_user_service)]
 
+# Preview client
+def get_preview_client(request: Request) -> PreviewClient:
+    return request.app.state.preview_client
+
+PreviewClientDep = Annotated[PreviewClient, Depends(get_preview_client)]
+
 
 # Short URLs
 def get_short_url_service(
     uow: UOWDep,
     cache_service: CacheServiceDep,
+    client: PreviewClientDep,
 ) -> ShortUrlService:
-    return ShortUrlService(uow, cache_service)
+    return ShortUrlService(uow, cache_service, client)
 
 
 ShortUrlServiceDep = Annotated[ShortUrlService, Depends(get_short_url_service)]
