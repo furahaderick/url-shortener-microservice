@@ -1,10 +1,10 @@
+
 import asyncio
 import logging
 from collections.abc import Coroutine
 from typing import Any, cast
 
-from fastapi import Depends, Request, Response
-from fastapi_limiter.depends import RateLimiter
+from fastapi import Depends, HTTPException, Request, Response, status
 from pyrate_limiter import Duration, Limiter, Rate, RedisBucket
 from redis.exceptions import RedisError
 
@@ -12,7 +12,7 @@ logger = logging.getLogger(__name__)
 
 
 def rate_limit(times: int, seconds: int):
-    limiter_instance: RateLimiter | None = None
+    limiter_instance: Limiter | None = None
     initialization_lock = asyncio.Lock()
 
     bucket_key = f"app:rate-limit:{times}:{seconds}"
@@ -35,9 +35,25 @@ def rate_limit(times: int, seconds: int):
                             ),
                         )
 
-                        limiter_instance = RateLimiter(limiter=Limiter(bucket))
+                        limiter_instance = Limiter(bucket)
 
-            await limiter_instance(req, res)
+            # Identify the client making the request.
+            client_ip = (
+                req.client.host if req.client else "unknown"
+            )
+
+            # Do not block the request while waiting for a permit.
+            allowed = await limiter_instance.try_acquire_async(
+                client_ip,
+                blocking=False,
+            )
+
+            if not allowed:
+                raise HTTPException(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    detail="Too many requests. Please try again later.",
+                    headers={"Retry-After": str(seconds)},
+                )
 
         except RedisError as exc:
             logger.warning(
