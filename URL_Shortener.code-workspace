@@ -1,0 +1,26 @@
+{
+	"folders": [
+        {
+            "name": "root",
+            "path": "."
+        },
+		{
+			"name": "url_shortener_service",
+			"path": "services/url_shortener_service",
+			"settings": {
+				"python.defaultInterpreterPath": "${workspaceFolder}/services/url_shortener_service/.venv/bin/python",
+				"python.analysis.venvPath": "${workspaceFolder}/services/url_shortener_service",
+				"python.analysis.venv": ".venv",
+			},
+		},
+		{
+			"name": "url_preview_service",
+			"path": "services/url_preview_service",
+			"settings": {
+				"python.defaultInterpreterPath": "${workspaceFolder}/services/url_preview_service/.venv/bin/python",
+				"python.analysis.venvPath": "${workspaceFolder}/services/url_preview_service",
+				"python.analysis.venv": ".venv",
+			},
+		},
+	],
+}

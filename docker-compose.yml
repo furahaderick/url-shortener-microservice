@@ -1,7 +1,7 @@
 services:
   app:
     build:
-      context: .
+      context: ./services/shortener_service
       dockerfile: Dockerfile
 
     container_name: url-shortener-app
@@ -13,8 +13,10 @@ services:
       - .env
 
     depends_on:
-      - redis
-      - postgres
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
 
   redisinsight:
     image: redis/redisinsight:latest
@@ -27,7 +29,8 @@ services:
       - redisinsight_data:/data
 
     depends_on:
-      - redis
+      redis:
+        condition: service_healthy
 
   redis:
     image: redis:7-alpine
