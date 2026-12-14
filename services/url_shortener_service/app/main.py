@@ -9,6 +9,7 @@ from redis.exceptions import RedisError
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.clients.preview_client import PreviewClient
 from app.core.config import settings
 from app.core.dependencies import AsyncSessionDep, RedisDep
 from app.core.exception_handlers import register_error_handlers
@@ -26,11 +27,15 @@ logger = logging.getLogger(__name__)
 @asynccontextmanager
 async def lifespan(application: FastAPI):
     application.state.redis = create_redis_client()
+    application.state.preview_client = PreviewClient(
+        base_url=settings.PREVIEW_SERVICE_URL
+    )
 
     try:
         yield
     finally:
         await application.state.redis.aclose()
+        await application.state.preview_client.close()
 
 
 app = FastAPI(lifespan=lifespan, title=settings.APP_NAME, summary=settings.APP_SUMMARY)
