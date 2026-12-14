@@ -8,6 +8,7 @@ from kombu.exceptions import EncodeError
 from redis.exceptions import RedisError
 from sqlalchemy.exc import IntegrityError
 
+from app.clients.preview_client import PreviewClient
 from app.core.exceptions import (
     AliasAlreadyExistsException,
     InsufficientPermissionsException,
@@ -28,9 +29,10 @@ logger = logging.getLogger(__name__)
 
 
 class ShortUrlService:
-    def __init__(self, uow: SqlAlchemyUnitOfWork, cache_service: CacheService):
+    def __init__(self, uow: SqlAlchemyUnitOfWork, cache_service: CacheService, preview_client: PreviewClient):
         self.uow = uow
         self.cache = cache_service
+        self.preview_client = preview_client
 
     async def get_active_urls(self):
         async with self.uow:
@@ -94,6 +96,8 @@ class ShortUrlService:
                 if existing_alias is not None:
                     raise AliasAlreadyExistsException()
 
+            preview_data = await self.preview_client.fetch(original_url)
+
             # Enter the short_code generation retry loop
             for attempt in range(max_retries):
                 # Use an isolated async savepoint to avoid losing session state
@@ -108,6 +112,7 @@ class ShortUrlService:
                             original_url=original_url,
                             short_code=code,
                             **url_data,
+                            **preview_data
                         )
 
                         new_url = await self.uow.urls.add_url(db_url)
